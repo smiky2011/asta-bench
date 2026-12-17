@@ -2,6 +2,7 @@ import json
 import logging
 import math
 import os
+import re
 from datetime import date
 from json import JSONDecodeError
 from pathlib import Path
@@ -33,6 +34,18 @@ dont surround the output with "```" i know its a json
 parse_result_model = get_model("anthropic/claude-haiku-4-5")
 
 
+_FENCED_REPLY_RE = re.compile(r"\A\s*```(?:json)?\s*(.*?)\s*```\s*\Z", re.DOTALL)
+
+
+def _loads_repair_reply(text: str):
+    """Parse the repair model's reply, with or without a surrounding code fence.
+
+    Claude Haiku 4.5 often fences the JSON although the prompt says not to.
+    """
+    m = _FENCED_REPLY_RE.match(text)
+    return json.loads(m.group(1) if m else text)
+
+
 async def get_model_json_output(state: TaskState) -> ExpectedAgentOutput:
     raw_output = state.output.completion
     try:
@@ -47,7 +60,7 @@ async def get_model_json_output(state: TaskState) -> ExpectedAgentOutput:
         parse_result_output = await parse_result_model.generate(
             parse_result_prompt_filled
         )
-        output = json.loads(parse_result_output.completion)["output"]
+        output = _loads_repair_reply(parse_result_output.completion)["output"]
 
     return ExpectedAgentOutput(**output)
 
